@@ -1,0 +1,13 @@
+﻿# Render Blueprint
+# https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: clinic-booking-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: DATABASE_URL
+        value: sqlite:///./clinic.db
