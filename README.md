@@ -1,8 +1,10 @@
-﻿# Clinic Booking API
+﻿# Clinic Booking System
 
-A small REST API for a clinic with multiple doctors, fixed 30-minute appointment slots, and per-doctor working hours.
+A clinic booking REST API with a simple web UI for multiple doctors, fixed 30-minute appointment slots, and per-doctor working hours.
 
-> **Public deployment URL:** Not yet deployed — no cloud account/credentials or repository were available in this environment. This repository is fully deploy-ready (Dockerfile + Render blueprint + CI/CD); see [Deployment](#deployment--cicd) for the exact steps and the URL that will be produced.
+> **Public deployment URL:** https://clinic-booking-api-w9pe.onrender.com
+> - Web UI: https://clinic-booking-api-w9pe.onrender.com/
+> - API docs: https://clinic-booking-api-w9pe.onrender.com/docs
 
 ---
 
@@ -71,7 +73,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Open http://localhost:8000/docs for interactive Swagger UI.
+Open http://localhost:8000/ for the web UI, or http://localhost:8000/docs for interactive Swagger UI.
 
 Environment variables:
 - `DATABASE_URL` — SQLAlchemy URL (default `sqlite:///./clinic.db`). For Render/Postgres use `postgresql+psycopg://...`.
@@ -80,7 +82,10 @@ Environment variables:
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/` | Web UI (demo sign-in/account creation, booking, cancel, reschedule) |
 | GET | `/doctors` | List seeded doctors |
+| GET | `/patients` | List patients |
+| POST | `/patients` | Create a patient account (`{ "name": "...", "email": "..." }`) |
 | GET | `/doctors/{id}/availability?date=YYYY-MM-DD` | Available 30-minute slots for a doctor on a date |
 | POST | `/appointments` | Book a slot |
 | GET | `/appointments/{id}` | Fetch one appointment |
@@ -139,12 +144,13 @@ requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port $PORT
 ```
 
-Steps to deploy:
-1. Push this repo to GitHub.
-2. In Render, create a new **Blueprint** from the repo; it reads `render.yaml`.
-3. Render builds and starts the service. The public URL looks like:
-   `https://clinic-booking-api.onrender.com` (exact URL is shown in the Render dashboard after deploy).
-4. (Recommended) Attach a managed Postgres instance and set `DATABASE_URL` in the Render service environment for production durability.
+Deployed at: **https://clinic-booking-api-w9pe.onrender.com**
+
+Steps used to deploy:
+1. Push this repo to GitHub (`magotswe/clinic-booking-api`, branch `main`).
+2. In Render, install the GitHub App for the repo, then create a **Blueprint**; it reads `render.yaml`.
+3. Render builds and starts the service at the URL above.
+4. (Recommended) Attach a managed Postgres instance and set `DATABASE_URL` in the Render service environment for production durability; the default free-tier SQLite file is ephemeral.
 
 Alternative providers: the Dockerfile works on Fly.io, Railway, Cloud Run, etc. Set `DATABASE_URL` to a managed Postgres URL on those platforms.
 
