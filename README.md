@@ -35,7 +35,7 @@ This section documents the design before implementation details. The goal is to 
 - **Models** (`app/models.py`): SQLAlchemy ORM tables and relationships.
 - **Schemas** (`app/schemas.py`): Pydantic request/response shapes, including normalization of `start_time` to clinic-local naive datetimes.
 - **Database** (`app/database.py`): engine/session factory; SQLite by default, configurable via `DATABASE_URL` for Postgres in production.
-- **App bootstrap** (`app/main.py`): creates tables, seeds 5 doctors + working hours + sample patients on first run, mounts routers, exposes `/health`.
+- **App bootstrap** (`app/main.py`): creates tables, seeds 5 doctors + working hours + sample patients on first run, mounts routers.
 
 ### Key decisions
 
@@ -80,7 +80,6 @@ Environment variables:
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Health check |
 | GET | `/doctors` | List seeded doctors |
 | GET | `/doctors/{id}/availability?date=YYYY-MM-DD` | Available 30-minute slots for a doctor on a date |
 | POST | `/appointments` | Book a slot |

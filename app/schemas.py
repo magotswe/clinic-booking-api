@@ -21,6 +21,27 @@ class PatientOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class PatientCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=3, max_length=200)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, v: str) -> str:
+        v = v.strip().lower()
+        if "@" not in v or "." not in v.split("@")[-1]:
+            raise ValueError("Please provide a valid email address.")
+        return v
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Name is required.")
+        return v
+
+
 class AppointmentCreate(BaseModel):
     doctor_id: int = Field(gt=0)
     patient_id: int = Field(gt=0)

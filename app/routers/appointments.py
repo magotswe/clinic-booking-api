@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Doctor, Appointment, AppointmentStatus
+from ..models import Doctor, Appointment, AppointmentStatus, Patient
 from ..schemas import (
     AppointmentCreate,
     AppointmentOut,
@@ -15,6 +15,8 @@ from ..schemas import (
     AppointmentReschedule,
     AvailabilityResponse,
     DoctorOut,
+    PatientOut,
+    PatientCreate,
 )
 from .. import services
 
@@ -24,6 +26,24 @@ router = APIRouter()
 @router.get("/doctors", response_model=list[DoctorOut])
 def list_doctors(db: Session = Depends(get_db)):
     return list(db.scalars(select(Doctor).order_by(Doctor.id)).all())
+
+
+@router.get("/patients", response_model=list[PatientOut])
+def list_patients(db: Session = Depends(get_db)):
+    return list(db.scalars(select(Patient).order_by(Patient.id)).all())
+
+
+@router.post("/patients", response_model=PatientOut, status_code=status.HTTP_201_CREATED)
+def create_patient(payload: PatientCreate, db: Session = Depends(get_db)):
+    existing = db.scalars(select(Patient).where(Patient.email == payload.email)).first()
+    if existing:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A patient with this email already exists.")
+    patient = Patient(name=payload.name.strip(), email=payload.email.strip().lower())
+    db.add(patient)
+    db.commit()
+    db.refresh(patient)
+    return patient
 
 
 @router.get("/doctors/{doctor_id}/availability", response_model=AvailabilityResponse)

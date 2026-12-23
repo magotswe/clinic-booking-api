@@ -1,0 +1,562 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Clinic Booking</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --ink: #1f2937;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --ok-bg: #ecfdf5;
+      --ok: #166534;
+      --warn-bg: #fffbeb;
+      --warn: #92400e;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--ink); }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+    h1, h2, h3 { margin: 0 0 12px 0; }
+    p { color: var(--muted); }
+    .muted { color: var(--muted); font-size: 14px; }
+    .row { display: flex; gap: 16px; flex-wrap: wrap; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+    input, select, button, textarea {
+      font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #cbd5e1;
+    }
+    input, select, textarea { width: 100%; background: #fff; }
+    button { cursor: pointer; border: none; background: var(--primary); color: #fff; font-weight: 600; }
+    button:hover { background: var(--primary-dark); }
+    button.secondary { background: #eef2f7; color: var(--ink); border: 1px solid var(--line); }
+    button.secondary:hover { background: #e5eaf1; }
+    button.danger { background: #fff; color: var(--danger); border: 1px solid #fecaca; }
+    button.danger:hover { background: var(--danger-bg); }
+    button.small { padding: 7px 10px; font-size: 13px; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 40px; height: 40px; border-radius: 10px; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; }
+    .nav { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+    .nav button { background: transparent; color: var(--muted); border: 1px solid transparent; }
+    .nav button.active { background: #ecfeff; color: var(--primary); border-color: #99f6e4; }
+    .hidden { display: none !important; }
+    .msg { padding: 12px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; }
+    .msg.error { background: var(--danger-bg); color: #991b1b; border: 1px solid #fecaca; }
+    .msg.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #bbf7d0; }
+    .msg.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #fde68a; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .slots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .slot { padding: 8px 10px; border: 1px solid #99f6e4; background: #f0fdfa; color: #134e4a; border-radius: 8px; font-size: 13px; cursor: pointer; }
+    .slot:hover { background: #ccfbf1; }
+    .slot.selected { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .appt { border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 12px; background: #fff; }
+    .appt-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+    .badge { display: inline-block; padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #ecfdf5; color: #166534; }
+    .badge.cancelled { background: #f3f4f6; color: #4b5563; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 20px; }
+    @media (max-width: 800px) { .split { grid-template-columns: 1fr; } }
+    .login-wrap { max-width: 520px; margin: 48px auto; }
+    .small-note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+    .section-title { font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px; }
+    .empty { padding: 20px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); background: #fafafa; }
+    .inline-form { margin-top: 12px; padding: 12px; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; }
+    .toolbar { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+    .toolbar .field { margin-bottom: 0; min-width: 180px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="loginView" class="login-wrap">
+      <div class="card">
+        <div class="brand" style="margin-bottom:18px;">
+          <div class="logo">C</div>
+          <div>
+            <h1 style="margin:0;font-size:24px;">Clinic Booking</h1>
+            <div class="muted">Sign in to manage appointments</div>
+          </div>
+        </div>
+        <div id="loginMsg"></div>
+        <div class="field">
+          <label for="patientSelect">Sign in as existing patient</label>
+          <select id="patientSelect">
+            <option value="">Loading patients...</option>
+          </select>
+        </div>
+        <button id="loginBtn" style="width:100%;">Sign in</button>
+
+        <div style="margin:18px 0; border-top:1px solid #e5e7eb; position:relative;">
+          <span style="position:absolute; top:-10px; left:50%; transform:translateX(-50%); background:#fff; padding:0 10px; color:#6b7280; font-size:13px;">or create an account</span>
+        </div>
+
+        <div class="field">
+          <label for="newName">Full name</label>
+          <input id="newName" type="text" placeholder="Your name" />
+        </div>
+        <div class="field">
+          <label for="newEmail">Email</label>
+          <input id="newEmail" type="email" placeholder="you@example.com" />
+        </div>
+        <button id="createBtn" class="secondary" style="width:100%;">Create account & sign in</button>
+        <p class="small-note">Demo system: no password required. Your account is stored so you can book and manage appointments.</p>
+      </div>
+    </div>
+
+    <div id="appView" class="hidden">
+      <div class="header">
+        <div class="brand">
+          <div class="logo">C</div>
+          <div>
+            <h1 style="margin:0;font-size:24px;">Clinic Booking</h1>
+            <div class="muted" id="whoami"></div>
+          </div>
+        </div>
+        <button id="logoutBtn" class="secondary">Log out</button>
+      </div>
+
+      <div class="nav">
+        <button data-tab="book" class="active" id="navBook">Book appointment</button>
+        <button data-tab="mine" id="navMine">My appointments</button>
+      </div>
+
+      <div id="globalMsg"></div>
+
+      <div id="tab-book">
+        <div class="split">
+          <div class="card">
+            <h2>Book an appointment</h2>
+            <p class="muted" style="margin-top:0;">Choose a doctor and date to see available 30-minute slots.</p>
+            <div class="field">
+              <label for="doctorSelect">Doctor</label>
+              <select id="doctorSelect"><option value="">Loading doctors...</option></select>
+            </div>
+            <div class="field">
+              <label for="dateInput">Date</label>
+              <input type="date" id="dateInput" />
+            </div>
+            <div class="row">
+              <button id="loadSlotsBtn">Show available slots</button>
+            </div>
+            <div id="slotsMsg" style="margin-top:14px;"></div>
+            <div id="slotsWrap"></div>
+          </div>
+
+          <div class="card">
+            <h3>Booking details</h3>
+            <div class="field">
+              <label>Selected doctor</label>
+              <div id="summaryDoctor" class="muted">None</div>
+            </div>
+            <div class="field">
+              <label>Selected slot</label>
+              <div id="summarySlot" class="muted">None</div>
+            </div>
+            <button id="bookBtn" disabled>Confirm booking</button>
+            <p class="small-note">Rules: 30-minute slots only, within doctor working hours, not in the past, and at least 60 minutes from now.</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-mine" class="hidden">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+            <div>
+              <h2 style="margin-bottom:4px;">My appointments</h2>
+              <div class="muted">Upcoming booked appointments, sorted by date.</div>
+            </div>
+            <button id="refreshApptsBtn" class="secondary">Refresh</button>
+          </div>
+          <div id="apptsMsg"></div>
+          <div id="apptsList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      patient: null,
+      doctors: [],
+      patients: [],
+      slots: [],
+      selectedSlot: null,
+      appointments: [],
+    };
+
+    function $(id) { return document.getElementById(id); }
+    function show(el, yes) { el.classList.toggle('hidden', !yes); }
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function fmtDateTime(iso) {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return d.toLocaleString([], { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+    function fmtTime(iso) {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    function ymdToday() {
+      const d = new Date();
+      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      return d.toISOString().slice(0,10);
+    }
+    function msg(el, text, kind='error') {
+      if (!text) { el.innerHTML = ''; return; }
+      el.innerHTML = `<div class="msg ${kind}">${escapeHtml(text)}</div>`;
+    }
+    async function api(path, opts={}) {
+      const res = await fetch(path, {
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+        ...opts,
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+      if (!res.ok) {
+        const detail = data && data.detail ? data.detail : (typeof data === 'string' ? data : `Request failed (${res.status})`);
+        const err = new Error(detail);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      return data;
+    }
+
+    function setTab(name) {
+      show($('tab-book'), name === 'book');
+      show($('tab-mine'), name === 'mine');
+      $('navBook').classList.toggle('active', name === 'book');
+      $('navMine').classList.toggle('active', name === 'mine');
+      if (name === 'mine') loadAppointments();
+    }
+
+    function updateSummary() {
+      const doc = state.doctors.find(d => String(d.id) === $('doctorSelect').value);
+      $('summaryDoctor').textContent = doc ? `${doc.name} (${doc.specialty})` : 'None';
+      $('summarySlot').textContent = state.selectedSlot ? fmtDateTime(state.selectedSlot) : 'None';
+      $('bookBtn').disabled = !(state.patient && doc && state.selectedSlot);
+    }
+
+    async function loadPatients() {
+      try {
+        state.patients = await api('/patients');
+        const sel = $('patientSelect');
+        if (!state.patients.length) {
+          sel.innerHTML = '<option value="">No patients found</option>';
+          return;
+        }
+        sel.innerHTML = '<option value="">Select a patient...</option>' +
+          state.patients.map(p => `<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.email)})</option>`).join('');
+      } catch (e) {
+        msg($('loginMsg'), 'Could not load patients: ' + e.message);
+      }
+    }
+
+    async function loadDoctors() {
+      try {
+        state.doctors = await api('/doctors');
+        const sel = $('doctorSelect');
+        sel.innerHTML = '<option value="">Select a doctor...</option>' +
+          state.doctors.map(d => `<option value="${d.id}">${escapeHtml(d.name)} — ${escapeHtml(d.specialty)}</option>`).join('');
+      } catch (e) {
+        msg($('globalMsg'), 'Could not load doctors: ' + e.message);
+      }
+    }
+
+    function renderSlots() {
+      const wrap = $('slotsWrap');
+      if (!state.slots.length) {
+        wrap.innerHTML = '<div class="empty" style="margin-top:12px;">No available slots for this date. Try another date.</div>';
+        return;
+      }
+      wrap.innerHTML = '<div class="section-title" style="margin-top:16px;">Available slots</div>' +
+        '<div class="slots">' +
+        state.slots.map(s => {
+          const selected = state.selectedSlot === s ? 'selected' : '';
+          return `<button type="button" class="slot ${selected}" data-slot="${escapeHtml(s)}">${escapeHtml(fmtTime(s))}</button>`;
+        }).join('') +
+        '</div>';
+      wrap.querySelectorAll('[data-slot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedSlot = btn.getAttribute('data-slot');
+          renderSlots();
+          updateSummary();
+        });
+      });
+    }
+
+    async function loadSlots() {
+      msg($('slotsMsg'), '');
+      state.selectedSlot = null;
+      updateSummary();
+      const doctorId = $('doctorSelect').value;
+      const date = $('dateInput').value;
+      if (!doctorId || !date) {
+        msg($('slotsMsg'), 'Please select a doctor and a date.', 'warn');
+        return;
+      }
+      $('loadSlotsBtn').disabled = true;
+      try {
+        const data = await api(`/doctors/${encodeURIComponent(doctorId)}/availability?date=${encodeURIComponent(date)}`);
+        state.slots = data.available_slots || [];
+        renderSlots();
+        if (state.slots.length) msg($('slotsMsg'), `${state.slots.length} slot(s) available.`, 'ok');
+      } catch (e) {
+        msg($('slotsMsg'), e.message);
+        $('slotsWrap').innerHTML = '';
+      } finally {
+        $('loadSlotsBtn').disabled = false;
+      }
+    }
+
+    async function bookSelected() {
+      msg($('globalMsg'), '');
+      const doctorId = $('doctorSelect').value;
+      if (!state.patient || !doctorId || !state.selectedSlot) return;
+      $('bookBtn').disabled = true;
+      try {
+        const appt = await api('/appointments', {
+          method: 'POST',
+          body: JSON.stringify({
+            doctor_id: Number(doctorId),
+            patient_id: Number(state.patient.id),
+            start_time: state.selectedSlot,
+          })
+        });
+        msg($('globalMsg'), `Appointment booked for ${fmtDateTime(appt.start_time)}.`, 'ok');
+        state.selectedSlot = null;
+        await loadSlots();
+        updateSummary();
+      } catch (e) {
+        msg($('globalMsg'), e.message);
+        $('bookBtn').disabled = false;
+        updateSummary();
+      }
+    }
+
+    function doctorName(id) {
+      const d = state.doctors.find(x => x.id === id);
+      return d ? `${d.name} (${d.specialty})` : `Doctor #${id}`;
+    }
+
+    async function loadAppointments() {
+      msg($('apptsMsg'), '');
+      $('apptsList').innerHTML = '<div class="muted">Loading...</div>';
+      try {
+        state.appointments = await api(`/patients/${encodeURIComponent(state.patient.id)}/appointments?upcoming_only=true`);
+        renderAppointments();
+      } catch (e) {
+        msg($('apptsMsg'), e.message);
+        $('apptsList').innerHTML = '';
+      }
+    }
+
+    function renderAppointments() {
+      const el = $('apptsList');
+      if (!state.appointments.length) {
+        el.innerHTML = '<div class="empty">No upcoming appointments.</div>';
+        return;
+      }
+      el.innerHTML = state.appointments.map(a => `
+        <div class="appt" id="appt-${a.id}">
+          <div class="appt-top">
+            <div>
+              <div style="font-weight:700; margin-bottom:4px;">${escapeHtml(doctorName(a.doctor_id))}</div>
+              <div>${escapeHtml(fmtDateTime(a.start_time))} <span class="muted">to ${escapeHtml(fmtTime(a.end_time))}</span></div>
+              <div class="muted" style="margin-top:4px;">Appointment #${a.id}</div>
+            </div>
+            <span class="badge ${a.status === 'cancelled' ? 'cancelled' : ''}">${escapeHtml(a.status)}</span>
+          </div>
+          <div class="actions">
+            <button class="secondary small" onclick="openReschedule(${a.id}, ${a.doctor_id})">Reschedule</button>
+            <button class="danger small" onclick="openCancel(${a.id})">Cancel</button>
+          </div>
+          <div id="appt-action-${a.id}"></div>
+        </div>
+      `).join('');
+    }
+
+    window.openCancel = function(apptId) {
+      const box = $(`appt-action-${apptId}`);
+      box.innerHTML = `
+        <div class="inline-form">
+          <div class="field">
+            <label for="reason-${apptId}">Reason for cancellation</label>
+            <input id="reason-${apptId}" placeholder="e.g. Feeling better" />
+          </div>
+          <div class="actions">
+            <button class="danger small" onclick="submitCancel(${apptId})">Confirm cancel</button>
+            <button class="secondary small" onclick="closeAction(${apptId})">Close</button>
+          </div>
+          <div id="appt-msg-${apptId}" style="margin-top:8px;"></div>
+        </div>`;
+    };
+
+    window.closeAction = function(apptId) {
+      const box = $(`appt-action-${apptId}`);
+      if (box) box.innerHTML = '';
+    };
+
+    window.submitCancel = async function(apptId) {
+      const reason = $(`reason-${apptId}`).value.trim();
+      const msgEl = $(`appt-msg-${apptId}`);
+      if (!reason) { msg(msgEl, 'Please provide a reason.'); return; }
+      try {
+        await api(`/appointments/${apptId}/cancel`, { method: 'PATCH', body: JSON.stringify({ reason }) });
+        msg($('globalMsg'), `Appointment #${apptId} cancelled.`, 'ok');
+        await loadAppointments();
+      } catch (e) {
+        msg(msgEl, e.message);
+      }
+    };
+
+    window.openReschedule = function(apptId, doctorId) {
+      const box = $(`appt-action-${apptId}`);
+      const min = ymdToday();
+      box.innerHTML = `
+        <div class="inline-form">
+          <div class="toolbar">
+            <div class="field">
+              <label for="rs-date-${apptId}">New date</label>
+              <input type="date" id="rs-date-${apptId}" min="${min}" value="${min}" />
+            </div>
+            <div class="field" style="min-width:auto;">
+              <label>&nbsp;</label>
+              <button class="secondary small" onclick="loadRescheduleSlots(${apptId}, ${doctorId})">Show slots</button>
+            </div>
+            <div class="field" style="min-width:auto;">
+              <label>&nbsp;</label>
+              <button class="secondary small" onclick="closeAction(${apptId})">Close</button>
+            </div>
+          </div>
+          <div id="rs-slots-${apptId}" style="margin-top:10px;"></div>
+          <div id="rs-msg-${apptId}" style="margin-top:8px;"></div>
+        </div>`;
+    };
+
+    window.loadRescheduleSlots = async function(apptId, doctorId) {
+      const date = $(`rs-date-${apptId}`).value;
+      const wrap = $(`rs-slots-${apptId}`);
+      const msgEl = $(`rs-msg-${apptId}`);
+      msg(msgEl, '');
+      if (!date) { msg(msgEl, 'Pick a date.'); return; }
+      wrap.innerHTML = '<div class="muted">Loading slots...</div>';
+      try {
+        const data = await api(`/doctors/${doctorId}/availability?date=${encodeURIComponent(date)}`);
+        const slots = data.available_slots || [];
+        if (!slots.length) { wrap.innerHTML = '<div class="empty">No available slots for this date.</div>'; return; }
+        wrap.innerHTML = '<div class="slots">' + slots.map(s =>
+          `<button type="button" class="slot" onclick="submitReschedule(${apptId}, '${escapeHtml(s)}')">${escapeHtml(fmtTime(s))}</button>`
+        ).join('') + '</div><div class="small-note">Click a slot to reschedule.</div>';
+      } catch (e) {
+        wrap.innerHTML = '';
+        msg(msgEl, e.message);
+      }
+    };
+
+    window.submitReschedule = async function(apptId, startTime) {
+      const msgEl = $(`rs-msg-${apptId}`);
+      msg(msgEl, '');
+      try {
+        await api(`/appointments/${apptId}/reschedule`, { method: 'PATCH', body: JSON.stringify({ start_time: startTime }) });
+        msg($('globalMsg'), `Appointment #${apptId} rescheduled to ${fmtDateTime(startTime)}.`, 'ok');
+        await loadAppointments();
+        // refresh slots view if same doctor/date visible
+        if ($('doctorSelect').value && $('dateInput').value) loadSlots();
+      } catch (e) {
+        msg(msgEl, e.message);
+      }
+    };
+
+    function showApp() {
+      show($('loginView'), false);
+      show($('appView'), true);
+      $('whoami').textContent = `Signed in as ${state.patient.name} (${state.patient.email})`;
+      updateSummary();
+    }
+
+    function showLogin() {
+      state.patient = null;
+      localStorage.removeItem('clinic_patient');
+      show($('loginView'), true);
+      show($('appView'), false);
+    }
+
+    async function init() {
+      $('dateInput').min = ymdToday();
+      $('dateInput').value = ymdToday();
+
+      await loadPatients();
+      await loadDoctors();
+
+      const saved = localStorage.getItem('clinic_patient');
+      if (saved) {
+        try {
+          const p = JSON.parse(saved);
+          const found = state.patients.find(x => x.id === p.id);
+          if (found) { state.patient = found; showApp(); setTab('book'); }
+        } catch {}
+      }
+
+      $('loginBtn').addEventListener('click', () => {
+        const id = $('patientSelect').value;
+        const p = state.patients.find(x => String(x.id) === String(id));
+        if (!p) { msg($('loginMsg'), 'Select a patient to continue.', 'warn'); return; }
+        state.patient = p;
+        localStorage.setItem('clinic_patient', JSON.stringify(p));
+        msg($('loginMsg'), '');
+        showApp();
+        setTab('book');
+      });
+
+      $('createBtn').addEventListener('click', async () => {
+        const name = $('newName').value.trim();
+        const email = $('newEmail').value.trim();
+        msg($('loginMsg'), '');
+        if (!name || !email) { msg($('loginMsg'), 'Enter both name and email.', 'warn'); return; }
+        $('createBtn').disabled = true;
+        $('createBtn').textContent = 'Creating...';
+        try {
+          const p = await api('/patients', { method: 'POST', body: JSON.stringify({ name, email }) });
+          state.patients.push(p);
+          state.patient = p;
+          localStorage.setItem('clinic_patient', JSON.stringify(p));
+          showApp();
+          setTab('book');
+          msg($('globalMsg'), `Account created. Welcome, ${p.name}!`, 'ok');
+        } catch (e) {
+          msg($('loginMsg'), e.message);
+        } finally {
+          $('createBtn').disabled = false;
+          $('createBtn').textContent = 'Create account & sign in';
+        }
+      });
+
+      $('logoutBtn').addEventListener('click', showLogin);
+      $('navBook').addEventListener('click', () => setTab('book'));
+      $('navMine').addEventListener('click', () => setTab('mine'));
+      $('loadSlotsBtn').addEventListener('click', loadSlots);
+      $('bookBtn').addEventListener('click', bookSelected);
+      $('refreshApptsBtn').addEventListener('click', loadAppointments);
+      $('doctorSelect').addEventListener('change', () => { state.selectedSlot = null; $('slotsWrap').innerHTML=''; msg($('slotsMsg'),''); updateSummary(); });
+      $('dateInput').addEventListener('change', () => { state.selectedSlot = null; $('slotsWrap').innerHTML=''; msg($('slotsMsg'),''); updateSummary(); });
+    }
+
+    init();
+  </script>
+</body>
+</html>
+

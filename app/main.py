@@ -2,9 +2,12 @@
 
 from contextlib import asynccontextmanager
 from datetime import time
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from .database import Base, engine, SessionLocal
 from .models import Doctor, WorkingHours, Patient
@@ -86,7 +89,10 @@ app.add_middleware(
 
 app.include_router(appointments_router.router)
 
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-@app.get("/health")
-def health():
-    return {"status": "ok"}
+
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(STATIC_DIR / "index.html")
