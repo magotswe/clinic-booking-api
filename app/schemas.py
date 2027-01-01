@@ -1,14 +1,23 @@
 ﻿from __future__ import annotations
 
-from datetime import datetime, date
+from datetime import datetime, date, time
 from pydantic import BaseModel, Field, field_validator
 from .models import AppointmentStatus
+
+
+class WorkingHoursOut(BaseModel):
+    day_of_week: int
+    start_time: time
+    end_time: time
+
+    model_config = {"from_attributes": True}
 
 
 class DoctorOut(BaseModel):
     id: int
     name: str
     specialty: str
+    working_hours: list[WorkingHoursOut] = []
 
     model_config = {"from_attributes": True}
 

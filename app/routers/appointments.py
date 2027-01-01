@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query, status, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,9 +19,22 @@ from ..schemas import (
     PatientCreate,
 )
 from .. import services
-from ..email_utils import send_welcome_email
+from ..email_utils import send_email, send_welcome_email
 
 router = APIRouter()
+
+
+def _doctor_label(db: Session, doctor_id: int) -> str:
+    doctor = db.get(Doctor, doctor_id)
+    return f"{doctor.name} ({doctor.specialty})" if doctor else f"Doctor #{doctor_id}"
+
+
+def _queue_patient_email(
+    background_tasks: BackgroundTasks, db: Session, patient_id: int, subject: str, body: str
+) -> None:
+    patient = db.get(Patient, patient_id)
+    if patient:
+        background_tasks.add_task(send_email, patient.email, subject, body)
 
 
 @router.get("/doctors", response_model=list[DoctorOut])
@@ -38,7 +51,6 @@ def list_patients(db: Session = Depends(get_db)):
 def create_patient(payload: PatientCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     existing = db.scalars(select(Patient).where(Patient.email == payload.email)).first()
     if existing:
-        from fastapi import HTTPException
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A patient with this email already exists.")
     patient = Patient(name=payload.name.strip(), email=payload.email.strip().lower())
     db.add(patient)
@@ -59,12 +71,26 @@ def get_availability(
 
 
 @router.post("/appointments", response_model=AppointmentOut, status_code=status.HTTP_201_CREATED)
-def create_appointment(payload: AppointmentCreate, db: Session = Depends(get_db)):
+def create_appointment(
+    payload: AppointmentCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     appt = services.book_appointment(
         db,
         doctor_id=payload.doctor_id,
         patient_id=payload.patient_id,
         start=payload.start_time,
+    )
+    _queue_patient_email(
+        background_tasks,
+        db,
+        appt.patient_id,
+        "Appointment confirmed",
+        f"Your appointment with {_doctor_label(db, appt.doctor_id)} is confirmed for "
+        f"{appt.start_time.strftime('%A, %d %B %Y at %H:%M')}.\n\n"
+        "You can view, reschedule, or cancel it in Clinic Booking.\n\n"
+        "Thank you,\nClinic Booking Team",
     )
     return appt
 
@@ -76,16 +102,45 @@ def get_appointment(appointment_id: int, db: Session = Depends(get_db)):
 
 @router.patch("/appointments/{appointment_id}/cancel", response_model=AppointmentOut)
 def cancel_appointment(
-    appointment_id: int, payload: AppointmentCancel, db: Session = Depends(get_db)
+    appointment_id: int,
+    payload: AppointmentCancel,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
 ):
-    return services.cancel_appointment(db, appointment_id, payload.reason)
+    appt = services.cancel_appointment(db, appointment_id, payload.reason)
+    _queue_patient_email(
+        background_tasks,
+        db,
+        appt.patient_id,
+        "Appointment cancelled",
+        f"Your appointment with {_doctor_label(db, appt.doctor_id)} on "
+        f"{appt.start_time.strftime('%A, %d %B %Y at %H:%M')} has been cancelled.\n"
+        f"Reason: {appt.cancellation_reason}\n\n"
+        "The slot is now available for another patient.\n\n"
+        "Thank you,\nClinic Booking Team",
+    )
+    return appt
 
 
 @router.patch("/appointments/{appointment_id}/reschedule", response_model=AppointmentOut)
 def reschedule_appointment(
-    appointment_id: int, payload: AppointmentReschedule, db: Session = Depends(get_db)
+    appointment_id: int,
+    payload: AppointmentReschedule,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
 ):
-    return services.reschedule_appointment(db, appointment_id, payload.start_time)
+    appt = services.reschedule_appointment(db, appointment_id, payload.start_time)
+    _queue_patient_email(
+        background_tasks,
+        db,
+        appt.patient_id,
+        "Appointment rescheduled",
+        f"Your appointment with {_doctor_label(db, appt.doctor_id)} has been moved to "
+        f"{appt.start_time.strftime('%A, %d %B %Y at %H:%M')}.\n\n"
+        "You can view or cancel it in Clinic Booking.\n\n"
+        "Thank you,\nClinic Booking Team",
+    )
+    return appt
 
 
 @router.get("/patients/{patient_id}/appointments", response_model=list[AppointmentOut])

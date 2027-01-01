@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     Enum as SAEnum,
     Index,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
@@ -86,4 +87,14 @@ class Appointment(Base):
     __table_args__ = (
         Index("ix_appointments_doctor_start", "doctor_id", "start_time"),
         Index("ix_appointments_patient_start", "patient_id", "start_time"),
+        # Database-level protection against double-booking, even under concurrent requests.
+        # Cancelled rows are excluded so their slot can be booked again.
+        Index(
+            "uq_appointments_booked_doctor_slot",
+            "doctor_id",
+            "start_time",
+            unique=True,
+            sqlite_where=text("status = 'BOOKED'"),
+            postgresql_where=text("status = 'BOOKED'"),
+        ),
     )

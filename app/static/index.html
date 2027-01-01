@@ -73,6 +73,8 @@
     .inline-form { margin-top: 12px; padding: 12px; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; }
     .toolbar { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
     .toolbar .field { margin-bottom: 0; min-width: 180px; }
+    .count { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 12px; background: #ccfbf1; color: var(--primary); }
+    .hours { font-size: 13px; color: var(--muted); margin-top: -6px; margin-bottom: 14px; }
   </style>
 </head>
 <body>
@@ -126,7 +128,7 @@
 
       <div class="nav">
         <button data-tab="book" class="active" id="navBook">Book appointment</button>
-        <button data-tab="mine" id="navMine">My appointments</button>
+        <button data-tab="mine" id="navMine">My appointments<span id="apptCount" class="count">0</span></button>
       </div>
 
       <div id="globalMsg"></div>
@@ -140,12 +142,14 @@
               <label for="doctorSelect">Doctor</label>
               <select id="doctorSelect"><option value="">Loading doctors...</option></select>
             </div>
+            <div id="doctorHours" class="hours"></div>
             <div class="field">
               <label for="dateInput">Date</label>
               <input type="date" id="dateInput" />
             </div>
             <div class="row">
-              <button id="loadSlotsBtn">Show available slots</button>
+              <button id="loadSlotsBtn">Refresh slots</button>
+              <button id="nextDayBtn" class="secondary">Next available day</button>
             </div>
             <div id="slotsMsg" style="margin-top:14px;"></div>
             <div id="slotsWrap"></div>
@@ -213,6 +217,25 @@
       d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
       return d.toISOString().slice(0,10);
     }
+    const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    function fmtClock(t) {
+      const [h, m] = String(t).split(':');
+      return `${h}:${m}`;
+    }
+    function formatSchedule(hours) {
+      if (!hours || !hours.length) return 'No working hours listed.';
+      const groups = new Map();
+      for (const wh of hours) {
+        const range = `${fmtClock(wh.start_time)}–${fmtClock(wh.end_time)}`;
+        if (!groups.has(range)) groups.set(range, []);
+        groups.get(range).push(DAY_NAMES[wh.day_of_week] || `Day ${wh.day_of_week}`);
+      }
+      return Array.from(groups.entries()).map(([range, days]) => `${days.join(', ')}: ${range}`).join('  •  ');
+    }
+    function updateDoctorHours() {
+      const doc = state.doctors.find(d => String(d.id) === $('doctorSelect').value);
+      $('doctorHours').textContent = doc ? `Working hours — ${formatSchedule(doc.working_hours)}` : '';
+    }
     function msg(el, text, kind='error') {
       if (!text) { el.innerHTML = ''; return; }
       el.innerHTML = `<div class="msg ${kind}">${escapeHtml(text)}</div>`;
@@ -245,6 +268,7 @@
 
     function updateSummary() {
       const doc = state.doctors.find(d => String(d.id) === $('doctorSelect').value);
+      updateDoctorHours();
       $('summaryDoctor').textContent = doc ? `${doc.name} (${doc.specialty})` : 'None';
       $('summarySlot').textContent = state.selectedSlot ? fmtDateTime(state.selectedSlot) : 'None';
       $('bookBtn').disabled = !(state.patient && doc && state.selectedSlot);
@@ -322,6 +346,30 @@
       }
     }
 
+    async function nextAvailableDay() {
+      const doctorId = $('doctorSelect').value;
+      if (!doctorId) { msg($('slotsMsg'), 'Please select a doctor first.', 'warn'); return; }
+      const start = new Date(ymdToday() + 'T00:00:00');
+      $('nextDayBtn').disabled = true;
+      try {
+        for (let i = 0; i < 21; i++) {
+          const d = new Date(start.getTime() + i * 86400000);
+          const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const data = await api(`/doctors/${encodeURIComponent(doctorId)}/availability?date=${encodeURIComponent(ymd)}`);
+          if (data.available_slots && data.available_slots.length) {
+            $('dateInput').value = ymd;
+            await loadSlots();
+            return;
+          }
+        }
+        msg($('slotsMsg'), 'No available slots in the next 21 days for this doctor.', 'warn');
+      } catch (e) {
+        msg($('slotsMsg'), e.message);
+      } finally {
+        $('nextDayBtn').disabled = false;
+      }
+    }
+
     async function bookSelected() {
       msg($('globalMsg'), '');
       const doctorId = $('doctorSelect').value;
@@ -336,7 +384,7 @@
             start_time: state.selectedSlot,
           })
         });
-        msg($('globalMsg'), `Appointment booked for ${fmtDateTime(appt.start_time)}.`, 'ok');
+        msg($('globalMsg'), `Booked with ${doctorName(appt.doctor_id)} for ${fmtDateTime(appt.start_time)}. A confirmation email has been sent.`, 'ok');
         state.selectedSlot = null;
         await loadSlots();
         updateSummary();
@@ -357,6 +405,7 @@
       $('apptsList').innerHTML = '<div class="muted">Loading...</div>';
       try {
         state.appointments = await api(`/patients/${encodeURIComponent(state.patient.id)}/appointments?upcoming_only=true`);
+        $('apptCount').textContent = state.appointments.length;
         renderAppointments();
       } catch (e) {
         msg($('apptsMsg'), e.message);
@@ -490,6 +539,7 @@
 
     function showLogin() {
       state.patient = null;
+      $('apptCount').textContent = '0';
       localStorage.removeItem('clinic_patient');
       show($('loginView'), true);
       show($('appView'), false);
@@ -549,10 +599,18 @@
       $('navBook').addEventListener('click', () => setTab('book'));
       $('navMine').addEventListener('click', () => setTab('mine'));
       $('loadSlotsBtn').addEventListener('click', loadSlots);
+      $('nextDayBtn').addEventListener('click', nextAvailableDay);
       $('bookBtn').addEventListener('click', bookSelected);
       $('refreshApptsBtn').addEventListener('click', loadAppointments);
-      $('doctorSelect').addEventListener('change', () => { state.selectedSlot = null; $('slotsWrap').innerHTML=''; msg($('slotsMsg'),''); updateSummary(); });
-      $('dateInput').addEventListener('change', () => { state.selectedSlot = null; $('slotsWrap').innerHTML=''; msg($('slotsMsg'),''); updateSummary(); });
+      const onBookingFilterChange = () => {
+        state.selectedSlot = null;
+        $('slotsWrap').innerHTML = '';
+        msg($('slotsMsg'), '');
+        updateSummary();
+        if ($('doctorSelect').value && $('dateInput').value) loadSlots();
+      };
+      $('doctorSelect').addEventListener('change', onBookingFilterChange);
+      $('dateInput').addEventListener('change', onBookingFilterChange);
     }
 
     init();

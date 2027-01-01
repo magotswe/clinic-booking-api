@@ -1,5 +1,7 @@
 ﻿# Clinic Booking System
 
+[![CI/CD](https://github.com/magotswe/clinic-booking-api/actions/workflows/ci.yml/badge.svg)](https://github.com/magotswe/clinic-booking-api/actions/workflows/ci.yml)
+
 A clinic booking REST API with a simple web UI for multiple doctors, fixed 30-minute appointment slots, and per-doctor working hours.
 
 > **Public deployment URL:** https://clinic-booking-api-w9pe.onrender.com
@@ -30,9 +32,22 @@ This section documents the design before implementation details. The goal is to 
    - `doctor_id`, `patient_id`, `start_time`, `end_time`, `status` (`booked` | `cancelled`), `cancellation_reason`, `created_at`, `updated_at`.
    - A booked appointment occupies exactly one 30-minute slot for one doctor. Cancelling keeps the row for history/reason but flips status to `cancelled` so the slot becomes bookable again.
 
+### Architecture
+
+```mermaid
+flowchart LR
+    UI["Web UI<br/>(static/index.html)"] -->|HTTP / JSON| API["FastAPI routers<br/>(app/routers/appointments.py)"]
+    Client["API client / curl"] -->|HTTP / JSON| API
+    API -->|business rules| Services["Services<br/>(app/services.py)"]
+    API -->|validation| Schemas["Pydantic schemas<br/>(app/schemas.py)"]
+    Services --> ORM["SQLAlchemy models<br/>(app/models.py)"]
+    ORM --> DB[("SQLite / Postgres<br/>(DATABASE_URL)")]
+    API -.->|background tasks| Email["Email utils<br/>(Resend API or Gmail SMTP)"]
+```
+
 ### Components / layers
 
-- **Routers** (`app/routers/appointments.py`): thin HTTP layer — parse/validate request bodies and query params, call services, map results to response schemas.
+- **Routers** (`app/routers/appointments.py`): thin HTTP layer — parse/validate request bodies and query params, call services, map results to response schemas, queue background emails.
 - **Services** (`app/services.py`): all booking business logic — working-hour validation, past/cutoff validation, conflict detection, cancellation, reschedule. Routers contain no booking rules.
 - **Models** (`app/models.py`): SQLAlchemy ORM tables and relationships.
 - **Schemas** (`app/schemas.py`): Pydantic request/response shapes, including normalization of `start_time` to clinic-local naive datetimes.
@@ -46,6 +61,7 @@ This section documents the design before implementation details. The goal is to 
 - **Cancellation is a state change, not a delete.** The appointment history and reason are preserved; availability queries only consider `status = booked`.
 - **Rescheduling is an in-place update of the same appointment row.** Moving to a new valid slot automatically frees the original slot. Cancelled appointments cannot be rescheduled.
 - **1-hour booking cutoff (bonus).** Both booking and reschedule reject slots less than 60 minutes from now, and availability endpoints hide slots inside that window.
+- **Database-level double-booking guard.** A partial unique index on `(doctor_id, start_time) WHERE status = 'BOOKED'` prevents concurrent requests from taking the same slot; cancelled rows are excluded so their slot can be rebooked. `IntegrityError` is mapped to `409 Conflict`.
 - **Meaningful errors:** meaningful messages with correct codes:
   - `400` past/outside working hours/cutoff
   - `404` doctor/patient/appointment not found
@@ -59,7 +75,7 @@ This section documents the design before implementation details. The goal is to 
 |---|---|---|
 | Slot storage | Derived from working hours | Less storage, always in sync; computing availability is a small query/loop rather than a table lookup. Fine at this scale. |
 | DB engine | SQLite default, `DATABASE_URL` override to Postgres | Zero-setup local dev; SQLite is single-file and not ideal for high write concurrency. Postgres recommended when growing. |
-| Concurrency | Pre-insert check + commit with rollback/error mapping | Good enough for a small clinic; a database-level partial unique index on `(doctor_id, start_time)` where `status='booked'` would be the next hardening step for very high concurrency. |
+| Concurrency | Service check + partial unique index on `(doctor_id, start_time) WHERE status='BOOKED'` | Prevents double-booking even under concurrent requests on SQLite/Postgres; still no row-level locking/queueing for high-volume contention. |
 | Time handling | Naive local time | Simple for a single-location clinic; would need timezone-aware storage (UTC) + display conversion for multi-timezone growth. |
 | Auth | Not included (out of scope) | Endpoints are open; in production add JWT/API-key auth and patient ownership checks before exposing publicly. |
 | Seed data | Auto-seeded on first boot | Convenient for demo/review; should be gated by an env flag for real deployments. |
@@ -80,7 +96,7 @@ Environment variables:
 
 ### Welcome email on registration (optional)
 
-Creating a patient with `POST /patients` (or "Create account & sign in" in the UI) queues a welcome email in the background via `app/email_utils.py`. If no email provider is configured it skips sending; if sending fails it logs the error but **registration still succeeds**.
+`app/email_utils.py` sends background emails via `send_email(to, subject, body)`. Emails are queued on patient registration (welcome), booking (confirmation), cancellation (with reason), and rescheduling (new time). If no email provider is configured it skips sending; if sending fails it logs the error but **the API action still succeeds**.
 
 **Resend (recommended for Render — HTTPS works from cloud hosts):**
 - `RESEND_API_KEY` — your Resend API key (`re_...`)
@@ -118,13 +134,53 @@ Example booking body:
 }
 ```
 
+### Example API calls
+
+```powershell
+# List the 5 doctors (with their working hours)
+curl http://127.0.0.1:8000/doctors
+
+# See free 30-minute slots for doctor 1 on a date
+curl "http://127.0.0.1:8000/doctors/1/availability?date=2030-01-07"
+
+# Book a slot
+curl -X POST http://127.0.0.1:8000/appointments `
+  -H "Content-Type: application/json" `
+  -d '{"doctor_id":1,"patient_id":1,"start_time":"2030-01-07T10:00:00"}'
+
+# Cancel with a reason (frees the slot again)
+curl -X PATCH http://127.0.0.1:8000/appointments/1/cancel `
+  -H "Content-Type: application/json" `
+  -d '{"reason":"Schedule change"}'
+
+# Reschedule to another valid slot (frees the original)
+curl -X PATCH http://127.0.0.1:8000/appointments/2/reschedule `
+  -H "Content-Type: application/json" `
+  -d '{"start_time":"2030-01-08T11:30:00"}'
+```
+
+### Requirements checklist
+
+| Requirement | Where it is handled |
+|---|---|
+| 5 doctors with per-doctor working hours, 30-minute slots | `app/main.py` (`seed_data`), `app/models.py`, `app/services.py` |
+| `GET /doctors/{id}/availability` | `app/routers/appointments.py` → `services.get_available_slots` |
+| `POST /appointments` (working hours, not past, not taken) | `services.book_appointment` + DB partial unique index |
+| Cancellation with reason; slot becomes bookable; error if already cancelled | `services.cancel_appointment` |
+| Reschedule with full validation; original slot freed; error if cancelled | `services.reschedule_appointment` |
+| Meaningful errors / HTTP codes | `400`, `404`, `409`, `422` raised in `services.py` |
+| Tests covering booking logic | `tests/test_booking.py` (17 tests) |
+| Bonus: upcoming patient appointments sorted | `GET /patients/{id}/appointments` |
+| Bonus: no bookings within 1 hour of now | `BOOKING_CUTOFF_MINUTES = 60` in `app/services.py` |
+| Live deployment + CI/CD | `render.yaml`, `Dockerfile`, `.github/workflows/ci.yml` |
+
 ## Tests
 
 ```powershell
 python -m pytest -q
 ```
 
-Covers: successful booking, double-booking conflict, working-hours validation, past time, misaligned slot, missing doctor, cancel + slot reuse, double-cancel error, reschedule success + original slot freed, reschedule conflict, reschedule cancelled, availability excludes booked slots, non-working day, and sorted patient appointments.
+Covers: successful booking, double-booking conflict (service + DB unique index), working-hours validation, past time, misaligned slot, missing doctor, cancel + slot reuse, double-cancel error, reschedule success + original slot freed, reschedule conflict, reschedule cancelled, availability excludes booked slots, non-working day, sorted patient appointments, confirmation emails, and working hours in doctor responses.
 
 ## Project structure
 

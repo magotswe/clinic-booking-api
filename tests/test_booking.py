@@ -1,6 +1,10 @@
 ﻿from datetime import datetime, timedelta, time
 
-from .conftest import next_weekday, dt_on
+import pytest
+from sqlalchemy.exc import IntegrityError
+
+from app.models import Appointment, AppointmentStatus
+from .conftest import TestingSessionLocal, next_weekday, dt_on
 
 
 def test_book_appointment_success(client):
@@ -212,3 +216,64 @@ def test_patient_upcoming_appointments_sorted(client):
     times = [a["start_time"] for a in data]
     assert times == sorted(times)
     assert len(times) == 3
+
+
+def test_db_unique_index_prevents_duplicate_booked_slot():
+    """Even if the service check is bypassed, the DB rejects two booked rows for one slot."""
+    day = next_weekday(3)
+    start = datetime.combine(day, time(14, 0))
+    db = TestingSessionLocal()
+    try:
+        db.add(
+            Appointment(
+                doctor_id=1,
+                patient_id=1,
+                start_time=start,
+                end_time=start + timedelta(minutes=30),
+                status=AppointmentStatus.BOOKED,
+            )
+        )
+        db.commit()
+        db.add(
+            Appointment(
+                doctor_id=1,
+                patient_id=2,
+                start_time=start,
+                end_time=start + timedelta(minutes=30),
+                status=AppointmentStatus.BOOKED,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+    finally:
+        db.close()
+
+
+def test_confirmation_emails_queued_on_book_and_cancel(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        "app.routers.appointments.send_email",
+        lambda to, subject, body: sent.append((to, subject)),
+    )
+    day = next_weekday(4)
+    resp = client.post(
+        "/appointments",
+        json={"doctor_id": 1, "patient_id": 1, "start_time": dt_on(day, 10, 0)},
+    )
+    assert resp.status_code == 201
+    appt_id = resp.json()["id"]
+    resp = client.patch(f"/appointments/{appt_id}/cancel", json={"reason": "Schedule change"})
+    assert resp.status_code == 200
+
+    assert [s for _, s in sent] == ["Appointment confirmed", "Appointment cancelled"]
+    assert all(to == "p1@example.com" for to, _ in sent)
+
+
+def test_doctors_include_working_hours(client):
+    resp = client.get("/doctors")
+    assert resp.status_code == 200
+    doctors = resp.json()
+    assert len(doctors) == 1
+    assert len(doctors[0]["working_hours"]) == 5
+    assert doctors[0]["working_hours"][0]["start_time"] == "09:00:00"
