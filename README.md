@@ -78,6 +78,21 @@ Open http://localhost:8000/ for the web UI, or http://localhost:8000/docs for in
 Environment variables:
 - `DATABASE_URL` — SQLAlchemy URL (default `sqlite:///./clinic.db`). For Render/Postgres use `postgresql+psycopg://...`.
 
+### Welcome email on registration (optional)
+
+Creating a patient with `POST /patients` (or "Create account & sign in" in the UI) queues a welcome email in the background via `app/email_utils.py`. If no email provider is configured it skips sending; if sending fails it logs the error but **registration still succeeds**.
+
+**Resend (recommended for Render — HTTPS works from cloud hosts):**
+- `RESEND_API_KEY` — your Resend API key (`re_...`)
+- `FROM_EMAIL` — `onboarding@resend.dev` for testing (only delivers to the email used to sign up for Resend), or a verified domain address like `no-reply@yourdomain.com` to email any patient
+
+**Gmail SMTP (alternative, e.g. when running locally):**
+- `SMTP_HOST` = `smtp.gmail.com`, `SMTP_PORT` = `587`, `SMTP_USE_TLS` = `true`
+- `SMTP_USER` = your Gmail address, `SMTP_PASSWORD` = Google App Password (16 chars, no spaces)
+- `FROM_EMAIL` = your Gmail address
+
+Resend is used first when `RESEND_API_KEY` is set; otherwise SMTP is attempted. Never commit credentials to Git — set them as environment variables locally and in Render → Environment.
+
 ## API endpoints
 
 | Method | Path | Purpose |
@@ -85,7 +100,7 @@ Environment variables:
 | GET | `/` | Web UI (demo sign-in/account creation, booking, cancel, reschedule) |
 | GET | `/doctors` | List seeded doctors |
 | GET | `/patients` | List patients |
-| POST | `/patients` | Create a patient account (`{ "name": "...", "email": "..." }`) |
+| POST | `/patients` | Create a patient account (`{ "name": "...", "email": "..." }`); queues a welcome email |
 | GET | `/doctors/{id}/availability?date=YYYY-MM-DD` | Available 30-minute slots for a doctor on a date |
 | POST | `/appointments` | Book a slot |
 | GET | `/appointments/{id}` | Fetch one appointment |
@@ -118,6 +133,7 @@ app/
   __init__.py
   main.py              # FastAPI app, bootstrap, seed data
   database.py          # engine/session, Base
+  email_utils.py       # welcome email via Resend / Gmail SMTP
   models.py            # ORM models
   schemas.py           # Pydantic schemas
   services.py          # booking business logic
