@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, status, BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,7 @@ from ..schemas import (
     PatientCreate,
 )
 from .. import services
+from ..email_utils import send_welcome_email
 
 router = APIRouter()
 
@@ -34,7 +35,7 @@ def list_patients(db: Session = Depends(get_db)):
 
 
 @router.post("/patients", response_model=PatientOut, status_code=status.HTTP_201_CREATED)
-def create_patient(payload: PatientCreate, db: Session = Depends(get_db)):
+def create_patient(payload: PatientCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     existing = db.scalars(select(Patient).where(Patient.email == payload.email)).first()
     if existing:
         from fastapi import HTTPException
@@ -43,6 +44,7 @@ def create_patient(payload: PatientCreate, db: Session = Depends(get_db)):
     db.add(patient)
     db.commit()
     db.refresh(patient)
+    background_tasks.add_task(send_welcome_email, patient.email, patient.name)
     return patient
 
 
