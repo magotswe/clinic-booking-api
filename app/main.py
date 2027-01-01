@@ -22,11 +22,11 @@ def seed_data() -> None:
             return
 
         doctors = [
-            Doctor(name="Dr. Alice Smith", specialty="General Practice"),
-            Doctor(name="Dr. Brian Lee", specialty="Pediatrics"),
-            Doctor(name="Dr. Carol Nguyen", specialty="Dermatology"),
-            Doctor(name="Dr. David Patel", specialty="Cardiology"),
-            Doctor(name="Dr. Emma Johnson", specialty="Family Medicine"),
+            Doctor(name="Dr. Biron Adendi", specialty="SOPC"),
+            Doctor(name="Dr. Nurein Mohamed", specialty="OBS & GYNAE"),
+            Doctor(name="Dr. Musuko Jared", specialty="MOPC"),
+            Doctor(name="Dr. Duncan Haro", specialty="Dermatology"),
+            Doctor(name="Dr. Margaret Ongoya", specialty="ENT"),
         ]
         db.add_all(doctors)
         db.flush()  # assign IDs
